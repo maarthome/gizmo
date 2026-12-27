@@ -18,16 +18,16 @@ BUNDLE_NAME="Gizmo"
 # ------------------------------------------------------------ device table --
 # Self-contained on purpose: this script sources nothing.
 #
-#   name | transport | ssh target | board | VST3 dir | CLAP dir | LV2 dir | what it is
+#   name | transport | ssh target | board | VST3 dir | CLAP dir | LV2 dir | data dir | what it is
 #
 # A dash means the device does not load that format. The board column matters:
 # a Pi 5 build is tuned for cortex-a76 and will not run on the Pi 4, so a Pi 4
 # device is only served by what ./build-gizmo.sh --pi4 produced.
 DEVICES=(
-  "devpi5|local||pi5|$HOME/.vst3|$HOME/.clap|$HOME/.lv2|the dev Pi 5 itself (jalv/Carla/Ardour, X11 over SSH)"
-  "zynthian|ssh|root@zynthian.local|pi5|/usr/local/lib/vst3|/usr/local/lib/clap|/zynthian/zynthian-plugins/lv2|Zynthian (second Pi 5)"
-  "pistomp|ssh|pistomp@pistomp.local|pi5|-|-|/home/pistomp/.lv2|pi-Stomp, MOD-UI (LV2 only)"
-  "pipedal|ssh|pipedal@pipedal.local|pi4|-|-|/usr/lib/lv2|PiPedal (LV2 only, and a Pi 4)"
+  "devpi5|local||pi5|$HOME/.vst3|$HOME/.clap|$HOME/.lv2|$HOME/.local/share/gizmo|the dev Pi 5 itself (jalv/Carla/Ardour, X11 over SSH)"
+  "zynthian|ssh|root@zynthian.local|pi5|/usr/local/lib/vst3|/usr/local/lib/clap|/zynthian/zynthian-plugins/lv2|/root/.local/share/gizmo|Zynthian (second Pi 5)"
+  "pistomp|ssh|pistomp@pistomp.local|pi5|-|-|/home/pistomp/.lv2|/home/pistomp/.local/share/gizmo|pi-Stomp, MOD-UI (LV2 only)"
+  "pipedal|ssh|pipedal@pipedal.local|pi4|-|-|/usr/lib/lv2|/home/pipedal/.local/share/gizmo|PiPedal (LV2 only, and a Pi 4)"
 )
 
 # ---------------------------------------------------------------- defaults --
@@ -37,6 +37,7 @@ BOARD="pi5"
 DRY_RUN=0
 DO_RESTART=0
 SSH_TIMEOUT=5
+OS_FILE=""
 
 # ------------------------------------------------------------------ output --
 if [ -t 1 ]; then
@@ -90,6 +91,12 @@ ${C_B}Options${C_RST}
                        to the Pi 4 devices instead of the Pi 5 ones. A Pi 5
                        build is tuned for cortex-a76 and will not run on a
                        Pi 4, so the two never cross.
+      --os FILE        Also install the Fizmo OS update in each device's data
+                       folder as fizmo-os.bin. Takes the zip, the MIDI file
+                       inside it, or an unpacked 1 MB image -- the plugin
+                       reads all three. The LV2 has no SETUP page to load it
+                       from, so for the pi-Stomp and PiPedal this is the only
+                       way to get the instrument making sound.
   -n, --dry-run        Print every copy that would happen and do none of them.
       --restart        After a successful Zynthian install, restart the
                        zynthian service so it rescans the plugins. Off by
@@ -98,9 +105,9 @@ ${C_B}Options${C_RST}
 
 ${C_B}Devices and where things are stored${C_RST}
 EOF
-  local name transport target board vst3 clap lv2 note
+  local name transport target board vst3 clap lv2 data note
   for entry in "${DEVICES[@]}"; do
-    IFS='|' read -r name transport target board vst3 clap lv2 note <<<"$entry"
+    IFS='|' read -r name transport target board vst3 clap lv2 data note <<<"$entry"
     printf '  %s%-10s%s %s\n' "$C_B" "$name" "$C_RST" "$note"
     if [ -n "$target" ]; then
       printf '    %-14s %s\n' "reached by" "ssh $target"
@@ -111,6 +118,7 @@ EOF
     [ "$vst3" != "-" ] && printf '    %-14s %s\n' "VST3" "$vst3"
     [ "$clap" != "-" ] && printf '    %-14s %s\n' "CLAP" "$clap"
     [ "$lv2"  != "-" ] && printf '    %-14s %s\n' "LV2" "$lv2"
+    printf '    %-14s %s\n' "data (OS)" "$data"
   done
   cat <<EOF
 
@@ -139,11 +147,11 @@ EOF
 }
 
 list_devices() {
-  local name transport target board vst3 clap lv2 note
+  local name transport target board vst3 clap lv2 data note
   printf '%-10s %-6s %-22s %-22s %-32s %s\n' \
     "DEVICE" "BOARD" "VST3" "CLAP" "LV2" "HOST"
   for entry in "${DEVICES[@]}"; do
-    IFS='|' read -r name transport target board vst3 clap lv2 note <<<"$entry"
+    IFS='|' read -r name transport target board vst3 clap lv2 data note <<<"$entry"
     printf '%-10s %-6s %-22s %-22s %-32s %s\n' \
       "$name" "$board" "$vst3" "$clap" "$lv2" "${target:-local}"
   done
@@ -161,6 +169,8 @@ while [ $# -gt 0 ]; do
     --pi4)          BOARD="pi4" ;;
     -n|--dry-run)   DRY_RUN=1 ;;
     --restart)      DO_RESTART=1 ;;
+    --os)           OS_FILE="${2:-}"; shift ;;
+    --os=*)         OS_FILE="${1#*=}" ;;
     -t|--timeout)   SSH_TIMEOUT="${2:-}"; shift ;;
     *)              err "unknown option: $1"; say ""; usage; exit 2 ;;
   esac
@@ -191,7 +201,7 @@ if [ ${#WANT_DEVICES[@]} -gt 0 ]; then
   for want in "${WANT_DEVICES[@]}"; do
     found=""
     for entry in "${DEVICES[@]}"; do
-      IFS='|' read -r n _ _ b _ _ _ _ <<<"$entry"
+      IFS='|' read -r n _ _ b _ _ _ _ _ <<<"$entry"
       [ "$n" = "$want" ] && found="$b"
     done
     if [ -z "$found" ]; then
@@ -245,6 +255,32 @@ if [ ${#PAYLOAD[@]} -eq 0 ]; then
   exit 2
 fi
 
+# The plugin recognises the update by its first bytes, or by being a whole
+# 1 MB image. Check here rather than leave a useless file on four devices.
+if [ -n "$OS_FILE" ]; then
+  if [ ! -f "$OS_FILE" ]; then
+    err "no such file: $OS_FILE"
+    exit 2
+  fi
+  magic=$(head -c 4 "$OS_FILE" | od -An -tx1 | tr -d ' \n')
+  size=$(stat -c %s "$OS_FILE" 2>/dev/null || echo 0)
+  case "$magic" in
+    504b0304) dim "OS update: $(basename "$OS_FILE") (zip)" ;;
+    4d546864) dim "OS update: $(basename "$OS_FILE") (MIDI file)" ;;
+    *)
+      if [ "$size" -eq 1048576 ]; then
+        dim "OS update: $(basename "$OS_FILE") (unpacked 1 MB image)"
+      else
+        err "$(basename "$OS_FILE") is not a Fizmo OS update"
+        say ""
+        say "  Expected the zip Ensoniq published, the MIDI file inside it, or an"
+        say "  unpacked 1 MB image. This file is $size bytes and starts with $magic."
+        exit 2
+      fi
+      ;;
+  esac
+fi
+
 HAVE_RSYNC=0
 command -v rsync >/dev/null 2>&1 && HAVE_RSYNC=1
 [ "$HAVE_RSYNC" -eq 0 ] && dim "rsync not found; falling back to scp -r"
@@ -278,6 +314,27 @@ push_ssh() {            # push_ssh <ssh target> <src> <dest dir>
   fi
 }
 
+# push_os <transport> <ssh target> <data dir> — installs the OS update.
+# shellcheck disable=SC2029  # $dest must expand here, from the device table
+push_os() {
+  local transport=$1 target=$2 dest=$3
+  if [ "$DRY_RUN" -eq 1 ]; then
+    dim "would copy $(basename "$OS_FILE") -> ${target:+$target:}$dest/fizmo-os.bin"
+    return 0
+  fi
+  if [ "$transport" = "local" ]; then
+    mkdir -p "$dest" || return 1
+    # Through a second file, so an interrupted copy cannot look like an OS.
+    cp "$OS_FILE" "$dest/fizmo-os.bin.part" || return 1
+    mv "$dest/fizmo-os.bin.part" "$dest/fizmo-os.bin" || return 1
+  else
+    ssh "${SSH_OPTS[@]}" "$target" "mkdir -p '$dest'" >/dev/null 2>&1 || return 1
+    scp "${SSH_OPTS[@]}" -q "$OS_FILE" "$target:$dest/fizmo-os.bin.part" || return 1
+    ssh "${SSH_OPTS[@]}" "$target" \
+      "mv '$dest/fizmo-os.bin.part' '$dest/fizmo-os.bin'" >/dev/null 2>&1 || return 1
+  fi
+}
+
 # --------------------------------------------------------------- the work ---
 SKIPPED=()
 FAILED=()
@@ -285,7 +342,7 @@ INSTALLED=0
 OTHER_BOARD=0
 
 for entry in "${DEVICES[@]}"; do
-  IFS='|' read -r name transport target board vst3_dir clap_dir lv2_dir note <<<"$entry"
+  IFS='|' read -r name transport target board vst3_dir clap_dir lv2_dir data_dir note <<<"$entry"
 
   if [ ${#WANT_DEVICES[@]} -gt 0 ]; then
     chosen=0
@@ -310,7 +367,7 @@ for entry in "${DEVICES[@]}"; do
   say ""
   info "$name — $note"
 
-  if [ ${#HERE[@]} -eq 0 ]; then
+  if [ ${#HERE[@]} -eq 0 ] && [ -z "$OS_FILE" ]; then
     warn "$name loads none of: ${PAYLOAD[*]}"
     SKIPPED+=("$name (loads none of the formats built)")
     continue
@@ -361,6 +418,17 @@ for entry in "${DEVICES[@]}"; do
       lv2)  ok "$name: $BUNDLE_NAME.lv2 -> $lv2_dir" ;;
     esac
   done
+  # The OS update, if one was given. It goes beside the plugin, never inside
+  # the bundle: it is Ensoniq's, and each host keeps its own copy.
+  if [ -n "$OS_FILE" ]; then
+    if push_os "$transport" "$target" "$data_dir"; then
+      [ "$DRY_RUN" -eq 1 ] || ok "$name: fizmo-os.bin -> $data_dir"
+    else
+      err "$name: could not write $data_dir/fizmo-os.bin"
+      FAILED+=("$name (OS file)")
+    fi
+  fi
+
   INSTALLED=$((INSTALLED + 1))
 
   if [ "$name" = "zynthian" ] && [ "$DO_RESTART" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
@@ -399,8 +467,12 @@ fi
 
 if [ "$DRY_RUN" -eq 0 ] && [ "$INSTALLED" -gt 0 ]; then
   say ""
-  say "  Each host needs the Fizmo OS update once, in its own data folder."
-  say "  ./deploy-gizmo.sh -? says where that is."
+  if [ -n "$OS_FILE" ]; then
+    say "  The OS update went in too, so the instrument should make sound."
+  else
+    say "  Each host needs the Fizmo OS update once, in its own data folder."
+    say "  Install it with --os FILE, or see ./deploy-gizmo.sh -? for the paths."
+  fi
 fi
 say ""
 exit 0
