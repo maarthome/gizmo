@@ -25,7 +25,7 @@ BUNDLE_NAME="Gizmo"
 # device is only served by what ./build-gizmo.sh --pi4 produced.
 DEVICES=(
   "devpi5|local||pi5|$HOME/.vst3|$HOME/.clap|$HOME/.lv2|$HOME/.local/share/gizmo|the dev Pi 5 itself (jalv/Carla/Ardour, X11 over SSH)"
-  "zynthian|ssh|root@zynthian.local|pi5|/usr/local/lib/vst3|/usr/local/lib/clap|/zynthian/zynthian-plugins/lv2|/root/.local/share/gizmo|Zynthian (second Pi 5)"
+  "zynthian|ssh|root@zynthian.local|pi5|/usr/local/lib/vst3|/usr/local/lib/clap|/usr/local/lib/lv2|/root/.local/share/gizmo|Zynthian (second Pi 5)"
   "pistomp|ssh|pistomp@pistomp.local|pi5|-|-|/home/pistomp/.lv2|/home/pistomp/.local/share/gizmo|pi-Stomp, MOD-UI (LV2 only)"
   "pipedal|ssh|pipedal@pipedal.local|pi4|-|-|/usr/lib/lv2|/home/pipedal/.local/share/gizmo|PiPedal (LV2 only, and a Pi 4)"
 )
