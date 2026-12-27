@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/gizmo-core", "crates/gizmo-plugin", "xtask"]
+members = ["crates/gizmo-core", "crates/gizmo-lv2", "crates/gizmo-plugin", "xtask"]
 exclude = ["vendor"]
 
 [workspace.package]

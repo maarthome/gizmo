@@ -18,24 +18,21 @@ BUNDLE_NAME="Gizmo"
 # ------------------------------------------------------------ device table --
 # Self-contained on purpose: this script sources nothing.
 #
-#   name | transport | ssh target | VST3 dir | CLAP dir | what it is
+#   name | transport | ssh target | board | VST3 dir | CLAP dir | LV2 dir | what it is
 #
-# Gizmo builds VST3 and CLAP only (nih-plug makes no LV2), so the LV2-only
-# hosts are deliberately absent — see --help.
+# A dash means the device does not load that format. The board column matters:
+# a Pi 5 build is tuned for cortex-a76 and will not run on the Pi 4, so a Pi 4
+# device is only served by what ./build-gizmo.sh --pi4 produced.
 DEVICES=(
-  "devpi5|local||$HOME/.vst3|$HOME/.clap|the dev Pi 5 itself (jalv/Carla/Ardour, X11 over SSH)"
-  "zynthian|ssh|root@zynthian.local|/usr/local/lib/vst3|/usr/local/lib/clap|Zynthian (second Pi 5)"
-)
-
-# Devices this repo cannot serve, kept here so --help can say why.
-UNSUPPORTED=(
-  "pi-Stomp|MOD-UI loads LV2 only; Gizmo has no LV2 build"
-  "PiPedal|LV2 only, and the device is a Pi 4"
+  "devpi5|local||pi5|$HOME/.vst3|$HOME/.clap|$HOME/.lv2|the dev Pi 5 itself (jalv/Carla/Ardour, X11 over SSH)"
+  "zynthian|ssh|root@zynthian.local|pi5|/usr/local/lib/vst3|/usr/local/lib/clap|/zynthian/zynthian-plugins/lv2|Zynthian (second Pi 5)"
+  "pistomp|ssh|pistomp@pistomp.local|pi5|-|-|/home/pistomp/.lv2|pi-Stomp, MOD-UI (LV2 only)"
+  "pipedal|ssh|pipedal@pipedal.local|pi4|-|-|/usr/lib/lv2|PiPedal (LV2 only, and a Pi 4)"
 )
 
 # ---------------------------------------------------------------- defaults --
 WANT_DEVICES=()
-FORMATS="vst3,clap"
+FORMATS="vst3,clap,lv2"
 BOARD="pi5"
 DRY_RUN=0
 DO_RESTART=0
@@ -57,17 +54,18 @@ err()  { printf '  %s[fail]%s %s\n' "$C_ERR" "$C_RST" "$*" >&2; }
 dim()  { printf '  %s%s%s\n' "$C_DIM" "$*" "$C_RST"; }
 
 bar() {
-  local done=$1 total=$2 label=${3:-} width=30 filled pct
+  local made=$1 total=$2 label=${3:-} width=30 filled pct hashes dots
   [ "${DRY_RUN:-0}" -eq 1 ] && return 0
   [ "$total" -lt 1 ] && total=1
-  [ "$done" -gt "$total" ] && done=$total
-  pct=$(( done * 100 / total ))
-  filled=$(( done * width / total ))
-  local hashes dots
+  [ "$made" -gt "$total" ] && made=$total
+  pct=$(( made * 100 / total ))
+  filled=$(( made * width / total ))
   hashes=$(printf '%*s' "$filled" '' | tr ' ' '#')
   dots=$(printf '%*s' "$((width - filled))" '' | tr ' ' '.')
   printf '\r  [%s%s] %3d%%  %-30.30s' "$hashes" "$dots" "$pct" "$label"
 }
+
+clear_bar() { [ "${DRY_RUN:-0}" -eq 1 ] || printf '\r%-72s\r' ""; }
 
 # --------------------------------------------------------------------- help --
 usage() {
@@ -76,18 +74,22 @@ ${C_B}deploy-gizmo.sh${C_RST} — install the built Gizmo bundles on the hosts t
 
   Usage: ./deploy-gizmo.sh [options]
 
-  With no options it installs the VST3 and the CLAP from target/bundled/ to
-  every device below, skipping the ones it cannot reach.
+  With no options it installs every format it finds in target/bundled/ to
+  every Pi 5 device below, skipping the ones it cannot reach.
 
 ${C_B}Options${C_RST}
   -?, -h, --help       Show this text and exit.
   -l, --list           List the devices and their paths, install nothing.
   -d, --device NAME    Install to this device only. Repeat for several
-                       (-d devpi5 -d zynthian). Default: all of them.
+                       (-d pistomp -d zynthian). Default: all that match the
+                       board being deployed.
   -f, --formats LIST   Which formats to install, comma separated:
-                       vst3, clap, or both (default: ${FORMATS}).
-      --pi4            Take the bundles from target/bundled-pi4/ instead,
-                       i.e. the ones ./build-gizmo.sh --pi4 produced.
+                       vst3, clap, lv2, or any mix (default: ${FORMATS}).
+                       A device only ever gets the formats it loads.
+      --pi4            Take the bundles from target/bundled-pi4/ and install
+                       to the Pi 4 devices instead of the Pi 5 ones. A Pi 5
+                       build is tuned for cortex-a76 and will not run on a
+                       Pi 4, so the two never cross.
   -n, --dry-run        Print every copy that would happen and do none of them.
       --restart        After a successful Zynthian install, restart the
                        zynthian service so it rescans the plugins. Off by
@@ -96,37 +98,37 @@ ${C_B}Options${C_RST}
 
 ${C_B}Devices and where things are stored${C_RST}
 EOF
-  local name transport target vst3 clap note
+  local name transport target board vst3 clap lv2 note
   for entry in "${DEVICES[@]}"; do
-    IFS='|' read -r name transport target vst3 clap note <<<"$entry"
+    IFS='|' read -r name transport target board vst3 clap lv2 note <<<"$entry"
     printf '  %s%-10s%s %s\n' "$C_B" "$name" "$C_RST" "$note"
-    [ -n "$target" ] && printf '    %-14s %s\n' "reached by" "ssh $target"
-    [ -z "$target" ] && printf '    %-14s %s\n' "reached by" "local filesystem"
-    printf '    %-14s %s\n' "VST3" "$vst3"
-    printf '    %-14s %s\n' "CLAP" "$clap"
-  done
-  cat <<EOF
-
-${C_B}Not a target for this repo${C_RST}
-EOF
-  local uname_ ureason
-  for entry in "${UNSUPPORTED[@]}"; do
-    IFS='|' read -r uname_ ureason <<<"$entry"
-    printf '  %-10s %s\n' "$uname_" "$ureason"
+    if [ -n "$target" ]; then
+      printf '    %-14s %s\n' "reached by" "ssh $target"
+    else
+      printf '    %-14s %s\n' "reached by" "local filesystem"
+    fi
+    printf '    %-14s %s\n' "board" "$board"
+    [ "$vst3" != "-" ] && printf '    %-14s %s\n' "VST3" "$vst3"
+    [ "$clap" != "-" ] && printf '    %-14s %s\n' "CLAP" "$clap"
+    [ "$lv2"  != "-" ] && printf '    %-14s %s\n' "LV2" "$lv2"
   done
   cat <<EOF
 
 ${C_B}What Gizmo stores where${C_RST}
-  The plugin itself carries no Ensoniq code. At first run it asks for the
-  Fizmo OS update and keeps a verified copy in its own data folder, which
-  the plugin's SETUP page shows and can open:
+  The plugin itself carries no Ensoniq code. It reads the Fizmo OS update
+  from its own data folder, per user on each host:
 
-      ~/.local/share/Gizmo/        (Linux, per user — XDG data dir)
+      ~/.local/share/gizmo/fizmo-os.bin     (or \$GIZMO_DATA_DIR)
 
-  Presets and imported .SYX banks live in that same folder; the plugin's own
-  factory presets are inside the bundle. Nothing here copies the OS update or
-  any ROM to a device: those are yours to put in place per host, once, from
-  the plugin's ROM and SETUP pages.
+  Presets, imported .SYX banks and any wave ROM you load live in that same
+  folder. Nothing here copies the OS update or a ROM to a device -- those are
+  yours to put in place per host, once. Until that file is there the plugin
+  loads and stays silent, and costs no CPU while it waits.
+
+  The VST3 and CLAP have the full interface. The LV2 has none of its own:
+  MOD-UI, PiPedal and zynthian build their controls from its ports -- the
+  five FIZMO dials, the mod wheel, pressure, MIDI volume and an output
+  level -- and presets change over MIDI program change.
 
 ${C_B}Exit status${C_RST}
   0  everything asked for was installed
@@ -137,11 +139,13 @@ EOF
 }
 
 list_devices() {
-  local name transport target vst3 clap note
-  printf '%-10s %-24s %-24s %s\n' "DEVICE" "VST3" "CLAP" "HOST"
+  local name transport target board vst3 clap lv2 note
+  printf '%-10s %-6s %-22s %-22s %-32s %s\n' \
+    "DEVICE" "BOARD" "VST3" "CLAP" "LV2" "HOST"
   for entry in "${DEVICES[@]}"; do
-    IFS='|' read -r name transport target vst3 clap note <<<"$entry"
-    printf '%-10s %-24s %-24s %s\n' "$name" "$vst3" "$clap" "${target:-local}"
+    IFS='|' read -r name transport target board vst3 clap lv2 note <<<"$entry"
+    printf '%-10s %-6s %-22s %-22s %-32s %s\n' \
+      "$name" "$board" "$vst3" "$clap" "$lv2" "${target:-local}"
   done
 }
 
@@ -165,17 +169,16 @@ done
 
 case "$SSH_TIMEOUT" in ''|*[!0-9]*) err "--timeout needs a number"; exit 2 ;; esac
 
-WANT_VST3=0; WANT_CLAP=0
+WANT_FMT=()
 IFS=',' read -r -a _fmts <<<"$FORMATS"
 for f in "${_fmts[@]}"; do
   case "${f,,}" in
-    vst3) WANT_VST3=1 ;;
-    clap) WANT_CLAP=1 ;;
-    '')   ;;
-    *)    err "unknown format: $f (want vst3 and/or clap)"; exit 2 ;;
+    vst3|clap|lv2) WANT_FMT+=("${f,,}") ;;
+    '')            ;;
+    *)             err "unknown format: $f (want vst3, clap and/or lv2)"; exit 2 ;;
   esac
 done
-[ $((WANT_VST3 + WANT_CLAP)) -eq 0 ] && { err "no formats selected"; exit 2; }
+[ ${#WANT_FMT[@]} -eq 0 ] && { err "no formats selected"; exit 2; }
 
 if [ "$BOARD" = "pi4" ]; then
   SRC_DIR="$REPO_DIR/target/bundled-pi4"
@@ -183,38 +186,57 @@ else
   SRC_DIR="$REPO_DIR/target/bundled"
 fi
 
-# Validate the device names before touching anything.
+# Validate the device names, and that they match the board, before copying.
 if [ ${#WANT_DEVICES[@]} -gt 0 ]; then
   for want in "${WANT_DEVICES[@]}"; do
-    found=0
+    found=""
     for entry in "${DEVICES[@]}"; do
-      [ "${entry%%|*}" = "$want" ] && found=1
+      IFS='|' read -r n _ _ b _ _ _ _ <<<"$entry"
+      [ "$n" = "$want" ] && found="$b"
     done
-    if [ "$found" -eq 0 ]; then
+    if [ -z "$found" ]; then
       err "no such device: $want"
       say ""
       list_devices
+      exit 2
+    fi
+    if [ "$found" != "$BOARD" ]; then
+      err "$want is a $found device, and these bundles are for the $BOARD"
+      say ""
+      say "  A $BOARD build will not run there. Build and deploy for it with:"
+      if [ "$found" = "pi4" ]; then
+        say "      ./build-gizmo.sh --pi4 && ./deploy-gizmo.sh --pi4 -d $want"
+      else
+        say "      ./build-gizmo.sh && ./deploy-gizmo.sh -d $want"
+      fi
       exit 2
     fi
   done
 fi
 
 # ------------------------------------------------------------ what we have --
-say "${C_B}Gizmo deploy${C_RST}  —  from ${SRC_DIR#"$REPO_DIR"/}"
+say "${C_B}Gizmo deploy${C_RST}  —  from ${SRC_DIR#"$REPO_DIR"/}  (board: $BOARD)"
 [ "$DRY_RUN" -eq 1 ] && dim "dry run: nothing will be copied"
 
-SRC_VST3="$SRC_DIR/$BUNDLE_NAME.vst3"
-SRC_CLAP="$SRC_DIR/$BUNDLE_NAME.clap"
+# src_of <format> — where that format's bundle is.
+src_of() {
+  case "$1" in
+    vst3) printf '%s' "$SRC_DIR/$BUNDLE_NAME.vst3" ;;
+    clap) printf '%s' "$SRC_DIR/$BUNDLE_NAME.clap" ;;
+    lv2)  printf '%s' "$SRC_DIR/$BUNDLE_NAME.lv2" ;;
+  esac
+}
 
 PAYLOAD=()
-if [ "$WANT_VST3" -eq 1 ]; then
-  if [ -e "$SRC_VST3" ]; then PAYLOAD+=("vst3")
-  else err "not built: $SRC_VST3"; fi
-fi
-if [ "$WANT_CLAP" -eq 1 ]; then
-  if [ -e "$SRC_CLAP" ]; then PAYLOAD+=("clap")
-  else err "not built: $SRC_CLAP"; fi
-fi
+for f in "${WANT_FMT[@]}"; do
+  src="$(src_of "$f")"
+  if [ -e "$src" ]; then
+    PAYLOAD+=("$f")
+    ok "$(basename "$src")  ($(du -sh "$src" | awk '{print $1}'))"
+  else
+    warn "not built: $(basename "$src")"
+  fi
+done
 
 if [ ${#PAYLOAD[@]} -eq 0 ]; then
   say ""
@@ -222,13 +244,6 @@ if [ ${#PAYLOAD[@]} -eq 0 ]; then
   say "      ./build-gizmo.sh$([ "$BOARD" = pi4 ] && printf ' --pi4')"
   exit 2
 fi
-
-for p in "${PAYLOAD[@]}"; do
-  case "$p" in
-    vst3) ok "$BUNDLE_NAME.vst3  ($(du -sh "$SRC_VST3" | awk '{print $1}'))" ;;
-    clap) ok "$BUNDLE_NAME.clap  ($(du -sh "$SRC_CLAP" | awk '{print $1}'))" ;;
-  esac
-done
 
 HAVE_RSYNC=0
 command -v rsync >/dev/null 2>&1 && HAVE_RSYNC=1
@@ -267,37 +282,60 @@ push_ssh() {            # push_ssh <ssh target> <src> <dest dir>
 SKIPPED=()
 FAILED=()
 INSTALLED=0
+OTHER_BOARD=0
 
 for entry in "${DEVICES[@]}"; do
-  IFS='|' read -r name transport target vst3_dir clap_dir note <<<"$entry"
+  IFS='|' read -r name transport target board vst3_dir clap_dir lv2_dir note <<<"$entry"
 
   if [ ${#WANT_DEVICES[@]} -gt 0 ]; then
     chosen=0
     for want in "${WANT_DEVICES[@]}"; do [ "$want" = "$name" ] && chosen=1; done
     [ "$chosen" -eq 0 ] && continue
+  elif [ "$board" != "$BOARD" ]; then
+    # Not asked for by name, and built for the other board: leave it alone.
+    OTHER_BOARD=$((OTHER_BOARD + 1))
+    continue
   fi
+
+  # What this device takes, of what was asked for and actually built.
+  HERE=()
+  for p in "${PAYLOAD[@]}"; do
+    case "$p" in
+      vst3) [ "$vst3_dir" != "-" ] && HERE+=("$p") ;;
+      clap) [ "$clap_dir" != "-" ] && HERE+=("$p") ;;
+      lv2)  [ "$lv2_dir"  != "-" ] && HERE+=("$p") ;;
+    esac
+  done
 
   say ""
   info "$name — $note"
 
+  if [ ${#HERE[@]} -eq 0 ]; then
+    warn "$name loads none of: ${PAYLOAD[*]}"
+    SKIPPED+=("$name (loads none of the formats built)")
+    continue
+  fi
+
   if [ "$transport" = "ssh" ]; then
     bar 0 3 "reaching $target"
     if ! reachable "$target"; then
-      printf '\r%-60s\r' ""
+      clear_bar
       warn "$name unreachable at $target — carrying on"
       SKIPPED+=("$name (no answer from $target)")
       continue
     fi
   fi
 
-  total=${#PAYLOAD[@]}
+  total=${#HERE[@]}
   n=0
   device_failed=0
-  for p in "${PAYLOAD[@]}"; do
+  for p in "${HERE[@]}"; do
     n=$((n + 1))
+    src="$(src_of "$p")"
     case "$p" in
-      vst3) src="$SRC_VST3"; dest="$vst3_dir" ;;
-      clap) src="$SRC_CLAP"; dest="$clap_dir" ;;
+      vst3) dest="$vst3_dir" ;;
+      clap) dest="$clap_dir" ;;
+      lv2)  dest="$lv2_dir" ;;
     esac
     bar "$((n - 1))" "$total" "$(basename "$src") -> $dest"
     if [ "$transport" = "local" ]; then
@@ -305,20 +343,22 @@ for entry in "${DEVICES[@]}"; do
     else
       push_ssh "$target" "$src" "$dest" || device_failed=1
     fi
-    [ "$device_failed" -eq 1 ] && break
+    if [ "$device_failed" -eq 1 ]; then
+      clear_bar
+      err "$name: copying $(basename "$src") to $dest failed (permissions, or disk full?)"
+      FAILED+=("$name (copy failed)")
+      break
+    fi
   done
-  bar "$total" "$total" "" ; printf '\r%-70s\r' ""
+  [ "$device_failed" -eq 1 ] && continue
+  bar "$total" "$total" ""
+  clear_bar
 
-  if [ "$device_failed" -eq 1 ]; then
-    err "$name: copying failed (permissions on $dest, or disk full?)"
-    FAILED+=("$name (copy failed)")
-    continue
-  fi
-
-  for p in "${PAYLOAD[@]}"; do
+  for p in "${HERE[@]}"; do
     case "$p" in
       vst3) ok "$name: $BUNDLE_NAME.vst3 -> $vst3_dir" ;;
       clap) ok "$name: $BUNDLE_NAME.clap -> $clap_dir" ;;
+      lv2)  ok "$name: $BUNDLE_NAME.lv2 -> $lv2_dir" ;;
     esac
   done
   INSTALLED=$((INSTALLED + 1))
@@ -337,6 +377,10 @@ say ""
 say "${C_B}Summary${C_RST}"
 say "  installed on $INSTALLED device(s)"
 
+if [ "$OTHER_BOARD" -gt 0 ]; then
+  other=pi4; [ "$BOARD" = "pi4" ] && other=pi5
+  dim "$OTHER_BOARD device(s) left alone: they are $other, and this is a $BOARD build"
+fi
 if [ ${#SKIPPED[@]} -gt 0 ]; then
   say "  skipped:"
   for s in "${SKIPPED[@]}"; do printf '    %s- %s%s\n' "$C_WARN" "$s" "$C_RST"; done
@@ -349,14 +393,14 @@ fi
 if [ $(( ${#SKIPPED[@]} + ${#FAILED[@]} )) -gt 0 ]; then
   say ""
   say "  Rerun for just the ones that missed, e.g."
-  say "      ./deploy-gizmo.sh -d zynthian"
+  say "      ./deploy-gizmo.sh -d pistomp"
   exit 1
 fi
 
 if [ "$DRY_RUN" -eq 0 ] && [ "$INSTALLED" -gt 0 ]; then
   say ""
-  say "  Each host needs the Fizmo OS update once, through the plugin's own"
-  say "  SETUP/ROM pages. ./deploy-gizmo.sh -? says where that is kept."
+  say "  Each host needs the Fizmo OS update once, in its own data folder."
+  say "  ./deploy-gizmo.sh -? says where that is."
 fi
 say ""
 exit 0

@@ -16,6 +16,9 @@ cd "$REPO_DIR" || exit 1
 
 # ---------------------------------------------------------------- settings --
 PLUGIN_CRATE="gizmo-plugin"
+LV2_CRATE="gizmo-lv2"
+LV2_SO="libgizmo_lv2.so"      # what cargo names it
+LV2_SO_IN_BUNDLE="gizmo_lv2.so"  # what manifest.ttl names
 BUNDLE_NAME="Gizmo"
 RUST_MIN="1.94"                       # Cargo.toml: rust-version
 LOG_DIR="$REPO_DIR/.build-logs"
@@ -41,6 +44,8 @@ DO_DEPS=0
 DO_CHECK=0
 DO_TUNE=1
 VERBOSE=0
+WANT_NIH=1          # the VST3 and CLAP, through nih-plug
+WANT_LV2=1          # the LV2, through crates/gizmo-lv2
 
 # ------------------------------------------------------------------ output --
 if [ -t 1 ]; then
@@ -93,10 +98,18 @@ ${C_B}build-gizmo.sh${C_RST} — build the Gizmo VST3 and CLAP bundles
   Usage: ./build-gizmo.sh [options]
 
   With no options it makes a release build for the Raspberry Pi 5 (trixie,
-  aarch64) and leaves the bundles in target/bundled/.
+  aarch64) of all three formats -- VST3, CLAP and LV2 -- and leaves them in
+  target/bundled/.
+
+  The VST3 and CLAP come from nih-plug, which has no LV2 backend; the LV2 is
+  a second shell in crates/gizmo-lv2 around the same engine, and it is what
+  the pi-Stomp and PiPedal can load.
 
 ${C_B}Options${C_RST}
   -?, -h, --help     Show this text and exit.
+      --lv2-only     Build only the LV2 bundle. Much quicker, and all the
+                     pi-Stomp and PiPedal need.
+      --no-lv2       Build only the VST3 and CLAP.
       --pi4          Also tune for the Pi 4 (${CPU_PI4}) instead of the
                      Pi 5 (${CPU_PI5}). Output goes to target/bundled-pi4/ so
                      it never mixes with the Pi 5 bundles. Off unless asked for.
@@ -138,6 +151,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -\?|-h|--help) usage; exit 0 ;;
     --pi4)         BOARD="pi4" ;;
+    --lv2-only)    WANT_NIH=0; WANT_LV2=1 ;;
+    --no-lv2)      WANT_LV2=0 ;;
     --debug)       PROFILE="debug" ;;
     --clean)       DO_CLEAN=1 ;;
     --deps)        DO_DEPS=1 ;;
@@ -155,7 +170,9 @@ case "$JOBS" in
   ''|*[!0-9]*) err "--jobs needs a number, got '$JOBS'"; exit 2 ;;
 esac
 
-[ "$DO_CHECK" -eq 1 ] && STEP_TOTAL=6
+[ $((WANT_NIH + WANT_LV2)) -eq 0 ] && { err "nothing to build: --lv2-only and --no-lv2 cancel out"; exit 2; }
+STEP_TOTAL=$((4 + WANT_NIH + WANT_LV2))
+[ "$DO_CHECK" -eq 1 ] && STEP_TOTAL=$((STEP_TOTAL + 1))
 
 if [ "$BOARD" = "pi4" ]; then
   TUNE_CPU="$CPU_PI4"; OUT_DIR="$REPO_DIR/target/bundled-pi4"
@@ -167,7 +184,11 @@ mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/build-$(date +%Y%m%d-%H%M%S)-$BOARD-$PROFILE.log"
 START_TS=$(date +%s)
 
+FORMATS_SAY=""
+[ "$WANT_NIH" -eq 1 ] && FORMATS_SAY="VST3 CLAP"
+[ "$WANT_LV2" -eq 1 ] && FORMATS_SAY="${FORMATS_SAY:+$FORMATS_SAY }LV2"
 say "${C_B}Gizmo build${C_RST}  —  board: $BOARD (${TUNE_CPU})  profile: $PROFILE  jobs: $JOBS"
+dim "formats: $FORMATS_SAY"
 dim "repo: $REPO_DIR"
 dim "log:  $LOG_FILE"
 
@@ -262,17 +283,9 @@ else
 fi
 
 # ------------------------------------------------------------ 5. the build --
-step "Building the $BUNDLE_NAME bundles"
-
-CARGO_ARGS=(xtask bundle "$PLUGIN_CRATE" "--jobs=$JOBS")
-[ "$PROFILE" = "release" ] && CARGO_ARGS+=(--release)
-
 if [ "$DO_TUNE" -eq 1 ]; then
   export RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=$TUNE_CPU"
-  dim "RUSTFLAGS:$RUSTFLAGS"
 fi
-dim "cargo ${CARGO_ARGS[*]}"
-say ""
 
 # Rough size of the build, so the bar means something. The count from the last
 # successful build is the best guide; otherwise fall back to the dependency
@@ -285,32 +298,47 @@ if [ "${UNITS:-0}" -lt 10 ]; then
   [ "${UNITS:-0}" -lt 10 ] && UNITS=380
 fi
 
-if [ "$VERBOSE" -eq 1 ]; then
-  cargo "${CARGO_ARGS[@]}" 2>&1 | tee -a "$LOG_FILE"
-  BUILD_RC=${PIPESTATUS[0]}
-else
+# run_cargo <args...> — runs cargo, drawing a bar from the crates it compiles.
+# Sets BUILD_RC.
+run_cargo() {
+  [ "$DO_TUNE" -eq 1 ] && dim "RUSTFLAGS:$RUSTFLAGS"
+  dim "cargo $*"
+  say ""
+  local before
+  before=$(grep -c '^ *Compiling ' "$LOG_FILE" 2>/dev/null); before=${before:-0}
+
+  if [ "$VERBOSE" -eq 1 ]; then
+    cargo "$@" 2>&1 | tee -a "$LOG_FILE"
+    BUILD_RC=${PIPESTATUS[0]}
+    return
+  fi
+
   say "  compiling (watch .build-logs/ for the full output)"
-  cargo "${CARGO_ARGS[@]}" >>"$LOG_FILE" 2>&1 &
-  CARGO_PID=$!
-  LAST_CRATE=""
-  while kill -0 "$CARGO_PID" 2>/dev/null; do
-    DONE=$(grep -c '^ *Compiling ' "$LOG_FILE" 2>/dev/null); DONE=${DONE:-0}
-    LAST_CRATE=$(grep '^ *Compiling ' "$LOG_FILE" 2>/dev/null | tail -1 | awk '{print $2}')
-    # Hold the bar just short of full while the LTO link is still running.
-    [ "$DONE" -ge "$UNITS" ] && DONE=$((UNITS - 1))
-    bar "$DONE" "$UNITS" "${LAST_CRATE:-starting}"
+  cargo "$@" >>"$LOG_FILE" 2>&1 &
+  local pid made last
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    made=$(grep -c '^ *Compiling ' "$LOG_FILE" 2>/dev/null); made=${made:-0}
+    made=$((made - before))
+    last=$(grep '^ *Compiling ' "$LOG_FILE" 2>/dev/null | tail -1 | awk '{print $2}')
+    # Hold the bar just short of full while the link is still running.
+    [ "$made" -ge "$UNITS" ] && made=$((UNITS - 1))
+    [ "$made" -lt 0 ] && made=0
+    bar "$made" "$UNITS" "${last:-starting}"
     sleep 2
   done
-  wait "$CARGO_PID"; BUILD_RC=$?
+  wait "$pid"; BUILD_RC=$?
   if [ "$BUILD_RC" -eq 0 ]; then
     bar_done "$UNITS" "linked"
   else
     printf '\n'
   fi
-fi
+}
 
-if [ "$BUILD_RC" -ne 0 ]; then
-  err "cargo exited $BUILD_RC"
+# die_on_cargo <what> — reports and exits when the last run_cargo failed.
+die_on_cargo() {
+  [ "$BUILD_RC" -eq 0 ] && return 0
+  err "cargo exited $BUILD_RC while building $1"
   say ""
   say "  Last lines of $LOG_FILE:"
   tail -25 "$LOG_FILE" | sed 's/^/    /'
@@ -319,28 +347,73 @@ if [ "$BUILD_RC" -ne 0 ]; then
     warn "that looks like the OOM reaper. Try: ./build-gizmo.sh --jobs 2"
   fi
   exit "$BUILD_RC"
+}
+
+FOUND=0
+mkdir -p "$OUT_DIR"
+
+# ---- the VST3 and the CLAP, through nih-plug's own bundler ----
+if [ "$WANT_NIH" -eq 1 ]; then
+  step "Building the VST3 and CLAP bundles"
+  CARGO_ARGS=(xtask bundle "$PLUGIN_CRATE" "--jobs=$JOBS")
+  [ "$PROFILE" = "release" ] && CARGO_ARGS+=(--release)
+  run_cargo "${CARGO_ARGS[@]}"
+  die_on_cargo "the VST3 and CLAP"
+
+  # nih-plug always bundles into target/bundled; park a Pi 4 build beside it.
+  if [ "$BOARD" = "pi4" ]; then
+    cp -R "$REPO_DIR"/target/bundled/"$BUNDLE_NAME".vst3 "$OUT_DIR"/ 2>/dev/null
+    cp -R "$REPO_DIR"/target/bundled/"$BUNDLE_NAME".clap "$OUT_DIR"/ 2>/dev/null
+  fi
+  for b in "$OUT_DIR/$BUNDLE_NAME.vst3" "$OUT_DIR/$BUNDLE_NAME.clap"; do
+    if [ -e "$b" ]; then
+      ok "$(basename "$b")  ($(du -sh "$b" | awk '{print $1}'))"
+      FOUND=$((FOUND + 1))
+    else
+      warn "missing: $b"
+    fi
+  done
+fi
+
+# ---- the LV2, through crates/gizmo-lv2 ----
+if [ "$WANT_LV2" -eq 1 ]; then
+  step "Building the LV2 bundle"
+  CARGO_ARGS=(build -p "$LV2_CRATE" "--jobs=$JOBS")
+  [ "$PROFILE" = "release" ] && CARGO_ARGS+=(--release)
+  run_cargo "${CARGO_ARGS[@]}"
+  die_on_cargo "the LV2"
+
+  LV2_BUILT="$REPO_DIR/target/$PROFILE/$LV2_SO"
+  LV2_BUNDLE="$OUT_DIR/$BUNDLE_NAME.lv2"
+  LV2_TTL_DIR="$REPO_DIR/crates/$LV2_CRATE/bundle"
+  if [ ! -e "$LV2_BUILT" ]; then
+    err "cargo made no $LV2_SO"
+    exit 1
+  fi
+  # The bundle is the .so under the name manifest.ttl gives it, plus the
+  # turtle files that describe the ports.
+  rm -rf "$LV2_BUNDLE"
+  mkdir -p "$LV2_BUNDLE"
+  cp "$LV2_BUILT" "$LV2_BUNDLE/$LV2_SO_IN_BUNDLE"
+  cp "$LV2_TTL_DIR"/manifest.ttl "$LV2_TTL_DIR"/gizmo.ttl "$LV2_BUNDLE"/
+  [ "$PROFILE" = "release" ] && strip --strip-unneeded "$LV2_BUNDLE/$LV2_SO_IN_BUNDLE" 2>/dev/null
+
+  # A host that cannot find the entry point will not load it at all.
+  if command -v nm >/dev/null 2>&1 && ! grep -q ' lv2_descriptor$' \
+       <<<"$(nm -D --defined-only "$LV2_BUNDLE/$LV2_SO_IN_BUNDLE" 2>/dev/null)"; then
+    err "$LV2_SO_IN_BUNDLE does not export lv2_descriptor"
+    exit 1
+  fi
+  ok "$BUNDLE_NAME.lv2  ($(du -sh "$LV2_BUNDLE" | awk '{print $1}'))"
+  dim "$(cd "$LV2_BUNDLE" && printf '%s ' *)"
+  FOUND=$((FOUND + 1))
 fi
 
 # Remember how many crates this build really compiled, for the next bar.
 grep -c '^ *Compiling ' "$LOG_FILE" 2>/dev/null | head -1 > "$UNITS_CACHE"
 
-# Park the Pi 4 build next to the Pi 5 one instead of over it.
-if [ "$BOARD" = "pi4" ]; then
-  rm -rf "$OUT_DIR"
-  mkdir -p "$OUT_DIR"
-  cp -R "$REPO_DIR"/target/bundled/"$BUNDLE_NAME".* "$OUT_DIR"/ 2>/dev/null
-fi
-
-FOUND=0
-for b in "$OUT_DIR/$BUNDLE_NAME.vst3" "$OUT_DIR/$BUNDLE_NAME.clap"; do
-  if [ -e "$b" ]; then
-    ok "$(basename "$b")  ($(du -sh "$b" | awk '{print $1}'))  in ${OUT_DIR#"$REPO_DIR"/}"
-    FOUND=$((FOUND + 1))
-  else
-    warn "missing: $b"
-  fi
-done
 [ "$FOUND" -eq 0 ] && { err "no bundles were produced"; exit 1; }
+dim "all of it in ${OUT_DIR#"$REPO_DIR"/}"
 
 # --------------------------------------------------------- 6. the checks ----
 CHECK_RC=0

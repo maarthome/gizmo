@@ -1131,6 +1131,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "gizmo-lv2"
+version = "0.1.8"
+dependencies = [
+ "crossbeam-queue",
+ "gizmo-core",
+ "libc",
+ "rtrb",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gizmo-plugin"
 version = "0.1.8"
 dependencies = [
