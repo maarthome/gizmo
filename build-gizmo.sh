@@ -396,6 +396,19 @@ if [ "$WANT_LV2" -eq 1 ]; then
   mkdir -p "$LV2_BUNDLE"
   cp "$LV2_BUILT" "$LV2_BUNDLE/$LV2_SO_IN_BUNDLE"
   cp "$LV2_TTL_DIR"/manifest.ttl "$LV2_TTL_DIR"/gizmo.ttl "$LV2_BUNDLE"/
+  # The MOD-UI faceplate: gizmo.ttl points at these by name, so a missing one
+  # leaves the pi-Stomp showing a broken plugin rather than a pedal.
+  if [ -d "$LV2_TTL_DIR/modgui" ]; then
+    cp -R "$LV2_TTL_DIR/modgui" "$LV2_BUNDLE"/
+    for f in icon-gizmo.html stylesheet-gizmo.css screenshot-gizmo.png thumbnail-gizmo.png; do
+      if [ ! -e "$LV2_BUNDLE/modgui/$f" ]; then
+        err "the MOD GUI is missing $f, which gizmo.ttl names"
+        exit 1
+      fi
+    done
+  else
+    warn "no modgui/ in $LV2_TTL_DIR — the pi-Stomp will show generic controls"
+  fi
   [ "$PROFILE" = "release" ] && strip --strip-unneeded "$LV2_BUNDLE/$LV2_SO_IN_BUNDLE" 2>/dev/null
 
   # A host that cannot find the entry point will not load it at all.

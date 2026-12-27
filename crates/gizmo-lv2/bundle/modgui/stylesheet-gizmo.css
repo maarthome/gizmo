@@ -1,0 +1,281 @@
+/* Gizmo — MOD GUI
+ * Same look as the TooB plugin GUIs: dark panel, ring knobs with a punched
+ * slot, small caps labels.
+ */
+
+.gizmo {
+    position: relative;
+    width: 724px;
+    height: 338px;
+    font-family: "Roboto", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #e8e8e8;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.gizmo .gizmo-panel {
+    position: absolute;
+    left: 0; top: 0;
+    width: 724px;
+    height: 338px;
+    background: #1c1c1c;
+    border: 2px solid #5a5a5a;
+    border-radius: 14px;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+/* The drag handle covers the panel, with the controls above it. */
+.gizmo .gizmo-drag-handle {
+    position: absolute;
+    left: 0; top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+}
+
+/* ---------------- nameplate ---------------- */
+
+.gizmo .gizmo-head {
+    position: absolute;
+    left: 18px; top: 14px;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.gizmo .gizmo-name {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: #f0f0f0;
+}
+
+.gizmo .gizmo-model {
+    margin-left: 10px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #8a8a8a;
+    text-transform: uppercase;
+}
+
+/* ---------------- control cells ---------------- */
+
+.gizmo .gizmo-cell {
+    position: absolute;
+    width: 100px;
+    text-align: center;
+    z-index: 1;
+}
+
+.gizmo .gizmo-cell-big {
+    width: 120px;
+}
+
+.gizmo .gizmo-label {
+    display: block;
+    font-size: 10px;
+    line-height: 12px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: #b4b4b4;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.gizmo .gizmo-cell-big .gizmo-label {
+    font-size: 15px;
+    line-height: 16px;
+    letter-spacing: 2px;
+    color: #d8d8d8;
+}
+
+.gizmo .gizmo-knob {
+    width: 60px;
+    height: 60px;
+    margin: 4px auto 0 auto;
+    cursor: ns-resize;
+}
+
+.gizmo .gizmo-knob-big {
+    width: 88px;
+    height: 88px;
+    margin-top: 6px;
+}
+
+.gizmo .gizmo-knob-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+}
+
+.gizmo .gizmo-knob-ring {
+    fill: none;
+    stroke: #c9c9c9;
+    stroke-width: 9;
+}
+
+/* the slot is punched out of the ring in the panel colour */
+.gizmo .gizmo-knob-slot {
+    stroke: #1c1c1c;
+    stroke-width: 10;
+    stroke-linecap: butt;
+}
+
+.gizmo .gizmo-knob-pointer {
+    stroke: #cfcfcf;
+    stroke-width: 4;
+    stroke-linecap: round;
+}
+
+.gizmo .gizmo-cell-big .gizmo-knob-ring {
+    stroke: #d6d6d6;
+}
+
+.gizmo .gizmo-value {
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 700;
+    color: #e2e2e2;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- on / off ---------------- */
+
+.gizmo .gizmo-switch {
+    position: absolute;
+    right: 18px; top: 12px;
+    width: 64px;
+    text-align: center;
+    z-index: 1;
+}
+
+.gizmo .gizmo-pill {
+    width: 44px;
+    height: 20px;
+    margin: 3px auto 0 auto;
+    border-radius: 10px;
+    background: #121212;
+    border: 1px solid #585858;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.gizmo .gizmo-pill-light i {
+    display: block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #3a3a3a;
+}
+
+.gizmo .gizmo-pill-light.on i {
+    background: #7ddc6a;
+    box-shadow: 0 0 7px #7ddc6a;
+}
+
+.gizmo .gizmo-pill-light.off i {
+    background: #3a3a3a;
+    box-shadow: none;
+}
+
+/* ---------------- presets ---------------- */
+
+.gizmo .gizmo-preset-group {
+    position: absolute;
+    left: 486px; top: 212px;
+    width: 218px;
+    z-index: 2;
+}
+
+.gizmo .gizmo-preset {
+    position: relative;
+    margin-top: 4px;
+    height: 26px;
+    background: #121212;
+    border: 1px solid #585858;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+}
+
+.gizmo .gizmo-preset-name {
+    flex: 1 1 auto;
+    padding: 0 8px;
+    font-size: 11px;
+    line-height: 24px;
+    color: #d0d0d0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.gizmo .gizmo-preset-save {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 24px;
+    cursor: pointer;
+    background: transparent;
+}
+
+.gizmo .gizmo-preset-save::after {
+    content: "";
+    display: block;
+    width: 9px;
+    height: 9px;
+    margin: 7px auto 0 auto;
+    border: 1px solid #9a9a9a;
+}
+
+.gizmo .gizmo-preset-list {
+    display: none;
+    position: absolute;
+    left: 0; top: 27px;
+    width: 100%;
+    max-height: 120px;
+    overflow-y: auto;
+    background: #141414;
+    border: 1px solid #585858;
+    border-radius: 5px;
+    z-index: 5;
+}
+
+.gizmo .gizmo-preset.open .gizmo-preset-list,
+.gizmo .gizmo-preset-list.open {
+    display: block;
+}
+
+.gizmo .gizmo-preset-item {
+    padding: 4px 8px;
+    font-size: 11px;
+    color: #d0d0d0;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gizmo .gizmo-preset-item:hover {
+    background: #2a2a2a;
+}
+
+/* ---------------- footer ---------------- */
+
+.gizmo .gizmo-footer {
+    position: absolute;
+    left: 0; right: 0; bottom: 8px;
+    text-align: center;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.gizmo .gizmo-credit {
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: #7a7a7a;
+}

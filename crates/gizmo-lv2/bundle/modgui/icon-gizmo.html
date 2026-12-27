@@ -1,0 +1,180 @@
+<div class="gizmo">
+
+    <div class="gizmo-panel">
+
+        <!-- mod-ui drags the plugin by this element, and zooms into the plugin when it is
+             clicked. Both need the class mod-drag-handle; the controls sit above it. -->
+        <div mod-role="drag-handle" class="mod-drag-handle gizmo-drag-handle"></div>
+
+        <!-- nameplate -->
+        <div class="gizmo-head">
+            <span class="gizmo-name">GIZMO</span>
+            <span class="gizmo-model">TRANSWAVE SYNTHESIZER</span>
+        </div>
+
+        <!-- on / off: mod-ui's own bypass control. Its light gets the class "on" while
+             the plugin is active and "off" while it is bypassed. -->
+        <div class="gizmo-switch">
+            <span class="gizmo-label">ON/OFF</span>
+            <div class="gizmo-pill" mod-role="bypass" title="On / off">
+                <div class="gizmo-pill-light" mod-role="bypass-light"><i></i></div>
+            </div>
+        </div>
+
+        <!-- the five sound dials, as they are lettered on the instrument -->
+        <div class="gizmo-cell gizmo-cell-big" style="left:16px; top:58px;">
+            <span class="gizmo-label">F</span>
+            <div class="gizmo-knob gizmo-knob-big" mod-role="input-control-port" mod-port-symbol="f"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="f"></div>
+        </div>
+
+        <div class="gizmo-cell gizmo-cell-big" style="left:156px; top:58px;">
+            <span class="gizmo-label">I</span>
+            <div class="gizmo-knob gizmo-knob-big" mod-role="input-control-port" mod-port-symbol="i"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="i"></div>
+        </div>
+
+        <div class="gizmo-cell gizmo-cell-big" style="left:296px; top:58px;">
+            <span class="gizmo-label">Z</span>
+            <div class="gizmo-knob gizmo-knob-big" mod-role="input-control-port" mod-port-symbol="z"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="z"></div>
+        </div>
+
+        <div class="gizmo-cell gizmo-cell-big" style="left:436px; top:58px;">
+            <span class="gizmo-label">M</span>
+            <div class="gizmo-knob gizmo-knob-big" mod-role="input-control-port" mod-port-symbol="m"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="m"></div>
+        </div>
+
+        <div class="gizmo-cell gizmo-cell-big" style="left:576px; top:58px;">
+            <span class="gizmo-label">O</span>
+            <div class="gizmo-knob gizmo-knob-big" mod-role="input-control-port" mod-port-symbol="o"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="o"></div>
+        </div>
+
+        <!-- performance controls and the output level -->
+        <div class="gizmo-cell" style="left:36px; top:206px;">
+            <span class="gizmo-label">MOD WHEEL</span>
+            <div class="gizmo-knob" mod-role="input-control-port" mod-port-symbol="wheel"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="wheel"></div>
+        </div>
+
+        <div class="gizmo-cell" style="left:146px; top:206px;">
+            <span class="gizmo-label">PRESSURE</span>
+            <div class="gizmo-knob" mod-role="input-control-port" mod-port-symbol="pressure"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="pressure"></div>
+        </div>
+
+        <div class="gizmo-cell" style="left:256px; top:206px;">
+            <span class="gizmo-label">VOLUME</span>
+            <div class="gizmo-knob" mod-role="input-control-port" mod-port-symbol="volume"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="volume"></div>
+        </div>
+
+        <div class="gizmo-cell" style="left:366px; top:206px;">
+            <span class="gizmo-label">LEVEL</span>
+            <div class="gizmo-knob" mod-role="input-control-port" mod-port-symbol="level"
+                 mod-widget="film" mod-widget-rotation="270">
+                <svg viewBox="0 0 64 64" class="gizmo-knob-svg">
+                    <circle cx="32" cy="32" r="21" class="gizmo-knob-ring"/>
+                    <line x1="32" y1="32" x2="32" y2="4" class="gizmo-knob-slot"/>
+                    <line x1="32" y1="30" x2="32" y2="11" class="gizmo-knob-pointer"/>
+                </svg>
+            </div>
+            <div class="gizmo-value" mod-role="input-control-value" mod-port-symbol="level"></div>
+        </div>
+
+        <!-- presets: mod-ui lists the plugin's presets in effect.presets. Picking one fires a
+             change event on the mod-role="presets" element whose value is the preset URI.
+             The instrument's own patches change over MIDI program change, not from here. -->
+        <div class="gizmo-preset-group">
+            <span class="gizmo-label">PRESET</span>
+            <div class="gizmo-preset" mod-role="presets">
+                <div class="gizmo-preset-name" gizmo-role="preset-name">Presets</div>
+                <div class="gizmo-preset-save" gizmo-role="preset-save" title="Save preset"></div>
+                <div class="gizmo-preset-list" gizmo-role="preset-list">
+                    {{#effect.presets}}
+                    <div class="gizmo-preset-item" mod-role="enumeration-option" mod-uri="{{uri}}" mod-path="{{path}}">{{label}}</div>
+                    {{/effect.presets}}
+                </div>
+            </div>
+        </div>
+
+        <!-- footer -->
+        <div class="gizmo-footer">
+            <span class="gizmo-credit">Gizmo made by Zerosize Audio</span>
+        </div>
+
+    </div>
+
+    <div class="mod-pedal-input">
+        {{#effect.ports.midi.input}}
+        <div class="mod-input mod-input-disconnected" title="{{name}}" mod-role="input-midi-port" mod-port-symbol="{{symbol}}">
+            <div class="mod-pedal-input-image"></div>
+        </div>
+        {{/effect.ports.midi.input}}
+    </div>
+    <div class="mod-pedal-output">
+        {{#effect.ports.audio.output}}
+        <div class="mod-output mod-output-disconnected" title="{{name}}" mod-role="output-audio-port" mod-port-symbol="{{symbol}}">
+            <div class="mod-pedal-output-image"></div>
+        </div>
+        {{/effect.ports.audio.output}}
+    </div>
+</div>
