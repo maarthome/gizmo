@@ -138,6 +138,29 @@ ${C_B}What Gizmo stores where${C_RST}
   five FIZMO dials, the mod wheel, pressure, MIDI volume and an output
   level -- and presets change over MIDI program change.
 
+${C_B}Seeing the interface${C_RST}
+  The VST3 and CLAP editors draw their background with OpenGL and need a
+  3.2 core context. Where to run them, per display:
+
+    SSH with -X          works: the context comes from the X server at the
+                         other end (your PC), which has real OpenGL.
+    zynthian :1 (VNC)    Xtigervnc offers no usable GLX, so the editor dies
+                         with GLXBadFBConfig and takes the host down with
+                         it. Prefix the command and it works, in software:
+
+                             LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:1 \\
+                               carla-single vst3 /usr/local/lib/vst3/Gizmo.vst3
+
+                         That is noVNC port 6081. llvmpipe draws the 3D
+                         background slowly, but it is fine for setting up.
+    zynthian :0          the real screen, with a GPU, behind x11vnc on noVNC
+                         port 6080 -- but it is the 800x480 panel with
+                         zynthian-ui fullscreen on it, and the editor window
+                         is 800x600.
+
+  The LV2 has no editor at all, on any display. In Carla it shows its nine
+  controls and no GUI button; that is not a fault.
+
 ${C_B}Exit status${C_RST}
   0  everything asked for was installed
   1  at least one device was skipped or failed (the reason is listed at the end)
